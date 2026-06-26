@@ -1,0 +1,25 @@
+{
+  "name": "ControlLab Studio",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
+  },
+  "forwardPorts": [5173, 8000],
+  "portsAttributes": {
+    "5173": { "label": "ControlLab web interface", "onAutoForward": "openBrowser" },
+    "8000": { "label": "ControlLab API", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "pip install -r backend/requirements-dev.txt && npm install && npm --prefix frontend install",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode"
+      ]
+    }
+  }
+}

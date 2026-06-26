@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+from io import BytesIO
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from .models import SystemRequest
+
+
+def _format(value: object, digits: int = 4) -> str:
+    if value is None:
+        return "N/A"
+    if isinstance(value, float):
+        return f"{value:.{digits}g}"
+    return str(value)
+
+
+def build_pdf(request: SystemRequest, analysis: dict) -> bytes:
+    buffer = BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+        title=f"{request.name} - Control System Analysis",
+    )
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "ControlTitle",
+        parent=styles["Title"],
+        alignment=TA_CENTER,
+        textColor=colors.HexColor("#0f766e"),
+        fontSize=20,
+        leading=24,
+    )
+    heading = ParagraphStyle(
+        "Section",
+        parent=styles["Heading2"],
+        textColor=colors.HexColor("#0f172a"),
+        spaceBefore=10,
+        spaceAfter=6,
+    )
+    story = [
+        Paragraph("ControlLab Studio", title_style),
+        Paragraph(f"Engineering analysis report: {request.name}", styles["Heading3"]),
+        Spacer(1, 5 * mm),
+    ]
+
+    tf = analysis["transfer_function"]
+    story.extend([
+        Paragraph("System definition", heading),
+        Table(
+            [
+                ["Domain", analysis["domain"]],
+                ["Plant numerator", str(tf["plant_numerator"])],
+                ["Plant denominator", str(tf["plant_denominator"])],
+                ["Loop numerator", str(tf["loop_numerator"])],
+                ["Loop denominator", str(tf["loop_denominator"])],
+                ["Gain K", _format(request.gain)],
+                ["Feedback H", _format(request.feedback)],
+            ],
+            colWidths=[45 * mm, 115 * mm],
+        ),
+    ])
+
+    stability = analysis["stability"]
+    margins = analysis["margins"]
+    story.extend([
+        Paragraph("Stability and margins", heading),
+        Table(
+            [
+                ["Closed-loop status", stability["status"]],
+                ["Gain margin", _format(margins["gain_margin"])],
+                ["Gain margin (dB)", _format(margins["gain_margin_db"])],
+                ["Phase margin (deg)", _format(margins["phase_margin_deg"])],
+                ["Gain crossover (rad/s)", _format(margins["gain_cross_frequency"])],
+                ["Phase crossover (rad/s)", _format(margins["phase_cross_frequency"])],
+            ],
+            colWidths=[70 * mm, 90 * mm],
+        ),
+    ])
+
+    metrics = analysis["time_response"]["metrics"]
+    story.extend([
+        Paragraph("Time-domain performance", heading),
+        Table(
+            [
+                ["Response loop", analysis["time_response"]["loop"]],
+                ["Steady-state value", _format(metrics["steady_state"])],
+                ["Rise time", _format(metrics["rise_time"])],
+                ["Settling time", _format(metrics["settling_time"])],
+                ["Overshoot (%)", _format(metrics["overshoot_percent"])],
+                ["Peak", _format(metrics["peak"])],
+                ["Peak time", _format(metrics["peak_time"])],
+            ],
+            colWidths=[70 * mm, 90 * mm],
+        ),
+    ])
+
+    pole_rows = [["Type", "Real", "Imaginary"]]
+    for pole in analysis["poles_zeros"]["closed_loop_poles"]:
+        pole_rows.append(["Closed-loop pole", _format(pole["real"]), _format(pole["imag"])])
+    for zero in analysis["poles_zeros"]["open_loop_zeros"]:
+        pole_rows.append(["Open-loop zero", _format(zero["real"]), _format(zero["imag"])])
+    story.extend([Paragraph("Pole-zero summary", heading), Table(pole_rows, colWidths=[60 * mm, 50 * mm, 50 * mm])])
+
+    for item in story:
+        if isinstance(item, Table):
+            item.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e2e8f0")),
+                ("TEXTCOLOR", (0, 0), (-1, -1), colors.HexColor("#0f172a")),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#94a3b8")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                ("LEFTPADDING", (0, 0), (-1, -1), 7),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ]))
+
+    story.extend([
+        Spacer(1, 8 * mm),
+        Paragraph(
+            "Generated by ControlLab Studio. Numerical crossover values are computed from the selected frequency grid and should be verified for safety-critical design work.",
+            styles["BodyText"],
+        ),
+    ])
+    document.build(story)
+    return buffer.getvalue()

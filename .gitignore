@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+backend/build/
+backend/dist/
+
+# Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Desktop builds
+release/
+dist/
+out/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
